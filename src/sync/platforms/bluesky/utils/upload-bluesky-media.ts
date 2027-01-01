@@ -12,6 +12,8 @@ import { compressMedia } from "~/utils/medias/compress-media";
 import { uploadLargeBlueskyVideo } from "./upload-bluesky-video";
 
 export interface UploadBlueskyMediaResult {
+  /** The bytes sent to Bluesky, after any local compression. */
+  blob: Blob;
   res?: ComAtprotoRepoUploadBlob.Response;
   blobRef?: BlobRef;
 }
@@ -38,6 +40,7 @@ export async function uploadBlueskyMedia(
     mediaBlob.size > BLUESKY_VIDEO_DIRECT_UPLOAD_LIMIT_BYTES
   ) {
     return {
+      blob: mediaBlob,
       blobRef: await uploadLargeBlueskyVideo(mediaBlob, agent),
     };
   }
@@ -53,10 +56,10 @@ export async function uploadBlueskyMedia(
 
   if (!res.success) {
     console.error("Failed to upload media to Bluesky", res);
-    return { res };
+    return { blob, res };
   }
 
   const blobRef = (res.data.blob as any).original ?? res.data.blob;
   debug("Uploaded media to Bluesky", { blobRef });
-  return { res, blobRef };
+  return { blob, res, blobRef };
 }

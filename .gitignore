@@ -12,6 +12,9 @@ dist/
 !.env.example
 coverage/
 
+# Local Bluesky test videos
+/src/sync/platforms/bluesky/fixtures/*.mp4
+
 # Temporary files
 cache*.json
 cookies*.json

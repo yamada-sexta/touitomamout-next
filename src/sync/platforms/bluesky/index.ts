@@ -7,7 +7,6 @@ import {
   type AppBskyEmbedRecord,
   type AppBskyEmbedVideo,
   type AppBskyFeedPost,
-  type ComAtprotoRepoUploadBlob,
   CredentialSession,
   RichText,
   XRPCError,
@@ -18,11 +17,7 @@ import { getPostStore } from "~/utils/get-post-store";
 import { debug, logError, oraProgress } from "~/utils/logs";
 import { getPostExcerpt } from "~/utils/post/get-post-excerpt";
 import z from "zod";
-import {
-  type DownloadedVideo,
-  type Photo,
-  toStatusEmbLink,
-} from "~/types/post";
+import { toStatusEmbLink } from "~/types/post";
 import {
   defineSynchronizerFactory,
   envString,
@@ -31,6 +26,7 @@ import {
 import { syncProfile } from "./sync-profile";
 import { BlueskyPlatformStore, type BlueskyPost } from "./types";
 import { uploadBlueskyMedia } from "./utils/upload-bluesky-media";
+import { getAspectRatio } from "./utils/get-aspect-ratio";
 import { getBlueskyChunkLinkMetadata } from "./utils/get-bluesky-chunk-link-metadata";
 import { buildReplyEntry } from "./utils/build-reply-entry";
 
@@ -304,23 +300,25 @@ export const BlueskySynchronizerFactory = defineSynchronizerFactory({
         const videos = await tweet.getVideos();
         const photos = await tweet.getPhotos();
 
-        if (videos.length > 0 && videos[0]!.file) {
+        const video = videos[0]?.file;
+        if (video) {
           log.text = "Uploading video to bluesky...";
           if (videos.length > 1) {
             log.warn(`Unable to upload all ${videos.length} videos`);
           }
 
-          const [video] = videos as [DownloadedVideo];
           try {
-            const { blobRef } = await uploadBlueskyMedia(video.file!, agent);
+            const { blob, blobRef } = await uploadBlueskyMedia(video, agent);
             if (!blobRef) {
               throw new Error(
                 "Failed to upload video to bluesky: blobRef is undefined",
               );
             }
+            const aspectRatio = await getAspectRatio(blob, "video");
             media = {
               $type: "app.bsky.embed.video",
               video: blobRef,
+              ...(aspectRatio && { aspectRatio }),
             };
           } catch (error) {
             logError(
@@ -329,9 +327,7 @@ export const BlueskySynchronizerFactory = defineSynchronizerFactory({
             )`Error while uploading video to bluesky: ${error}`;
           }
         } else if (photos.length > 0) {
-          const photoRes: Array<
-            [ComAtprotoRepoUploadBlob.Response, twitter: Photo]
-          > = [];
+          const images: BlueskyImage[] = [];
           for (let i = 0; i < photos.length; i++) {
             if (i >= BLUESKY_MEDIA_IMAGES_MAX_COUNT) {
               log.warn(`${photos.length} photos is too much for bluesky...`);
@@ -345,17 +341,18 @@ export const BlueskySynchronizerFactory = defineSynchronizerFactory({
             }
 
             try {
-              // const blob = await parseBlobForBluesky(photo.file);
-              const { res, blobRef } = await uploadBlueskyMedia(
-                photo.file,
-                agent,
-              );
-              if (!res || !blobRef) {
+              const { res, blob } = await uploadBlueskyMedia(photo.file, agent);
+              if (!res?.success) {
                 throw new Error(
                   "Failed to upload photo to bluesky: upload result is undefined",
                 );
               }
-              photoRes.push([res, photo]);
+              const aspectRatio = await getAspectRatio(blob, "image");
+              images.push({
+                alt: photo.alt_text ?? "",
+                image: res.data.blob,
+                ...(aspectRatio && { aspectRatio }),
+              });
             } catch (error) {
               logError(
                 log,
@@ -364,16 +361,10 @@ export const BlueskySynchronizerFactory = defineSynchronizerFactory({
             }
           }
 
-          if (photoRes.length > 0) {
+          if (images.length > 0) {
             media = {
               $type: "app.bsky.embed.images",
-              images: photoRes.map(
-                ([i, p]) =>
-                  ({
-                    alt: p.alt_text ?? "",
-                    image: i.data.blob,
-                  }) as BlueskyImage,
-              ),
+              images,
             };
           }
         }

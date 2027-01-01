@@ -36,6 +36,7 @@
     "drizzle-orm": "^0.45.4",
     "html-entities": "^2.6.0",
     "masto": "^8.0.0",
+    "mediabunny": "^1.66.8",
     "misskey-js": "^2026.11.0-beta.1",
     "ora": "^10.0.0",
     "tough-cookie": "^6.1.0",
