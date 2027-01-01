@@ -206,13 +206,16 @@ const syncAll = async () => {
 
 if (CRON_JOB_SCHEDULE) {
   console.log(`Scheduling sync with cron schedule: ${CRON_JOB_SCHEDULE}`);
-  cronJob = new CronJob(CRON_JOB_SCHEDULE, async () => {
-    if (isShutdownRequested()) {
-      return;
-    }
+  cronJob = CronJob.from({
+    cronTime: CRON_JOB_SCHEDULE,
+    onTick: async () => {
+      if (isShutdownRequested()) {
+        return;
+      }
 
-    console.log(`\nCron job triggered at ${new Date().toLocaleString()}`);
-    await syncAll();
+      console.log(`\nCron job triggered at ${new Date().toLocaleString()}`);
+      await syncAll();
+    },
   });
   console.log(
     `Scheduled next run: ${cronJob
